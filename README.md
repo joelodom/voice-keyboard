@@ -37,18 +37,104 @@ split across a short pause (within `WAKE_TIMEOUT`, default 3s).
 "communicate affirmative"    → taps your in-game affirmative bind
 ```
 
-- **`stratagem <name>`** — fires a standard HD2 stratagem code. Dozens are
-  predefined (Eagle airstrikes, orbitals, support weapons, backpacks,
-  sentries). See `STRATAGEMS` in `voice-keyboard.py`.
-- **`communicate <name>`** — taps a key you've bound in-game (ping, affirmative,
-  negative, etc.). See `COMM_KEYS`.
+- **`stratagem <name>`** — fires a standard HD2 stratagem code (see full list
+  below). Defined in `STRATAGEMS` in `voice-keyboard.py`.
+- **`communicate <name>`** — taps a key you've bound in-game (see full list
+  below). Defined in `COMM_KEYS`.
+
+#### Stratagems (`stratagem <name>`)
+
+**Mission / general**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `reinforce` | Reinforce | U D R L U |
+| `resupply` | Resupply | D D U R |
+| `sos` | SOS Beacon | U D R U |
+| `hellbomb` | Hellbomb | D U L D U R D U |
+
+**Eagle (airstrikes)**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `airstrike` | Eagle Airstrike | U R D R |
+| `cluster` | Eagle Cluster Bomb | U R D D R |
+| `napalm` | Eagle Napalm Airstrike | U R D U |
+| `smoke` | Eagle Smoke Strike | U R U D |
+| `rockets` | Eagle 110mm Rocket Pods | U R U L |
+| `strafe` | Eagle Strafing Run | U R R |
+| `five hundred` / `bomb` | Eagle 500kg Bomb | U R D D D |
+
+**Orbital**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `precision` | Orbital Precision Strike | R R U |
+| `railcannon` | Orbital Railcannon Strike | R U D D R |
+| `orbital laser` | Orbital Laser | R D U R D |
+| `gatling barrage` | Orbital Gatling Barrage | R D L U U |
+| `gas` | Orbital Gas Strike | R R D R |
+| `ems` | Orbital EMS Strike | R R L D |
+
+**Support weapons**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `machine gun` | Machine Gun | D L D U R |
+| `stalwart` | Stalwart | D L D U U L |
+| `anti material` | Anti-Materiel Rifle | D L R U D |
+| `expendable` | EAT-17 | D D L U R |
+| `recoilless` | Recoilless Rifle | D L R R L |
+| `flamethrower` | Flamethrower | D L U D U |
+| `autocannon` | Autocannon | D L D U U R |
+| `railgun` | Railgun | D R D U L R |
+| `spear` | Spear | D D U D D |
+| `quasar` | Quasar Cannon | D D U L R |
+| `grenade launcher` | Grenade Launcher | D L U U D |
+| `laser cannon` | Laser Cannon | D L D U L |
+| `arc thrower` | Arc Thrower | D R D U L L |
+
+**Backpacks**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `jump pack` | Jump Pack | D U U D U |
+| `supply pack` | Supply Pack | D L D U U D |
+| `guard dog` | Guard Dog | D U L U R D |
+| `shield pack` | Shield Generator Pack | D U L R L R |
+
+**Sentries / emplacements**
+
+| Say | Stratagem | Code |
+|---|---|---|
+| `machine gun sentry` | Machine Gun Sentry | D U R R U |
+| `gatling sentry` | Gatling Sentry | D U R L |
+| `mortar sentry` | Mortar Sentry | D U R R D |
+| `autocannon sentry` | Autocannon Sentry | D U R U L U |
+| `rocket sentry` | Rocket Sentry | D U R R L |
+| `tesla` | Tesla Tower | D U R U L R |
+
+#### Communications (`communicate <name>`)
+
+These tap a key you bind in-game — adjust the keys in `COMM_KEYS` to match
+your binds. Defaults:
+
+| Say | Default key |
+|---|---|
+| `ping` | Q |
+| `affirmative` | F1 |
+| `negative` | F2 |
+| `hello` | F3 |
+| `thank you` | F4 |
+| `follow` | F5 |
+| `rally` | F6 |
 
 ### 2. Instant commands
 
 Single words/phrases that fire immediately — **no wake word**:
 
 ```
-"grenade"   "primary"   "secondary"   "support"   "reload"   "stim"   "stim stim"
+"grenade"   "primary"   "secondary"   "support"   "stim stim"
 ```
 
 See `INSTANT` in `voice-keyboard.py`.

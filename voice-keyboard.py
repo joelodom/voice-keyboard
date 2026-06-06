@@ -173,9 +173,7 @@ INSTANT = {
     "primary":   TAP(KB["primary"]),
     "secondary": TAP(KB["secondary"]),
     "support":   TAP(KB["support"]),
-    "reload":    TAP(KB["reload"]),
-    "stim stim": TAP(KB["stim"]),   # the two-word phrase you asked for
-    "stim":      TAP(KB["stim"]),   # also fires on a single "stim"
+    "stim stim": TAP(KB["stim"]),   # requires the two-word phrase to avoid accidental stims
 }
 
 # Wake word  ->  (group name, command table)
