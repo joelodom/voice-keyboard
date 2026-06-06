@@ -1,1 +1,168 @@
-# game-voice-control
+# voice-keyboard
+
+Voice-controlled USB keyboard for **Helldivers 2** (PC).
+
+Speak a command, and a Raspberry Pi acting as a USB HID keyboard taps the keys
+on your gaming PC — call in stratagems, throw a grenade, or stim, all hands-free.
+Recognition runs **offline** via [Vosk](https://alphacephei.com/vosk/) and is
+locked to a small game vocabulary for reliability.
+
+```
+USB headset → Vosk (offline, vocabulary-locked) → command parser
+            → USB HID keyboard reports → your gaming PC
+```
+
+## How it works
+
+The Pi connects to your PC over USB and pretends to be a keyboard. It never
+touches the game directly — it just types the keys you would have pressed, so
+the game can't tell the difference and no PC-side software is required.
+
+You can also run everything on a Mac/PC in **mock mode**, where it prints the
+keystrokes it *would* send instead of sending them — perfect for testing
+recognition and tuning commands without any hardware.
+
+## Commands
+
+There are two kinds:
+
+### 1. Wake-word commands
+
+Say a **wake word**, then a **command word**. The two can be in one breath or
+split across a short pause (within `WAKE_TIMEOUT`, default 3s).
+
+```
+"stratagem reinforce"        → holds CTRL, taps U D R L U, releases CTRL
+"stratagem five hundred"     → Eagle 500kg bomb
+"communicate affirmative"    → taps your in-game affirmative bind
+```
+
+- **`stratagem <name>`** — fires a standard HD2 stratagem code. Dozens are
+  predefined (Eagle airstrikes, orbitals, support weapons, backpacks,
+  sentries). See `STRATAGEMS` in `voice-keyboard.py`.
+- **`communicate <name>`** — taps a key you've bound in-game (ping, affirmative,
+  negative, etc.). See `COMM_KEYS`.
+
+### 2. Instant commands
+
+Single words/phrases that fire immediately — **no wake word**:
+
+```
+"grenade"   "primary"   "secondary"   "support"   "reload"   "stim"   "stim stim"
+```
+
+See `INSTANT` in `voice-keyboard.py`.
+
+## Quick start
+
+### Testing on a Mac/PC (no Pi, no HID device)
+
+Mock mode turns on automatically when there's no `/dev/hidg0`.
+
+```bash
+# Fire a single phrase through the parser — no mic, no dependencies needed:
+python3 voice-keyboard.py --test "stratagem reinforce"
+
+# Live: speak into your mic, watch the keystrokes print to stdout:
+python3 voice-keyboard.py --list-audio        # find your mic index
+python3 voice-keyboard.py                      # or: --device N
+```
+
+### Running on the Pi (real keyboard output)
+
+```bash
+sudo python3 voice-keyboard.py --list-audio                          # find your mic
+sudo python3 voice-keyboard.py --device 1 --test "stratagem reinforce"  # fire once
+sudo python3 voice-keyboard.py --device 1                            # live listening
+```
+
+Run with `sudo`, or give your user write access to `/dev/hidg0`.
+
+## Installation
+
+### Dependency-free path
+
+The `--test` one-shot path uses only the Python standard library — **nothing to
+install**. It auto-runs in mock mode on a Mac/PC.
+
+### Live mic + speech recognition
+
+Requires Python 3, [Vosk](https://alphacephei.com/vosk/), PyAudio, and a Vosk
+model on disk.
+
+**macOS:**
+
+```bash
+brew install portaudio                  # PyAudio links against this
+python3 -m pip install vosk pyaudio
+```
+
+If PyAudio can't find the PortAudio headers during the build:
+
+```bash
+python3 -m pip install \
+  --global-option="build_ext" \
+  --global-option="-I$(brew --prefix portaudio)/include" \
+  --global-option="-L$(brew --prefix portaudio)/lib" \
+  pyaudio
+```
+
+**Linux / Raspberry Pi:**
+
+```bash
+sudo apt install portaudio19-dev
+python3 -m pip install vosk pyaudio
+```
+
+### Vosk model
+
+The model is **not** bundled with the pip package — download and unzip one.
+The script looks for it at `~/model/vosk-model-small-en-us-0.15` by default:
+
+```bash
+mkdir -p ~/model && cd ~/model
+curl -LO https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+unzip vosk-model-small-en-us-0.15.zip
+```
+
+Point elsewhere with `--model /path/to/model`.
+
+## Configuration
+
+Everything is tunable at the top of `voice-keyboard.py`:
+
+| Section | What it controls |
+|---|---|
+| `KB` | game action → key (e.g. `grenade` → `G`) |
+| `STRAT_HOLD`, `STRAT_DIR_KEYS` | the stratagem menu key and direction keys |
+| Timing (`KEY_DOWN_S`, `WAKE_TIMEOUT`, `COOLDOWN_S`, …) | press durations and gaps — tune if the game misses inputs |
+| `STRATAGEMS` | stratagem name → directional code |
+| `COMM_KEYS` | communication name → in-game bind |
+| `INSTANT` | wake-word-free commands |
+| `WAKE_GROUPS` | wake words and their command tables |
+
+> **Verify your keybinds.** The defaults assume standard HD2 bindings. Check
+> each entry against your in-game Keybindings menu — items marked `CHECK` in the
+> source are the ones most likely to differ. Helldivers 2 selects emotes via a
+> mouse wheel, so `communicate` commands map to keys you bind manually in-game.
+
+When you add commands, keep the command words inside common English so Vosk
+recognizes them well; add an alias for unusual names.
+
+## CLI reference
+
+```
+--model PATH      path to an unzipped Vosk model
+                  (default: ~/model/vosk-model-small-en-us-0.15)
+--device N        PyAudio input device index
+--list-audio      list input devices and exit
+--test PHRASE     fire a single phrase through the output and exit (no mic)
+--mock            never touch /dev/hidg0; print keystrokes instead
+```
+
+## Hardware (Pi setup)
+
+The Pi must be configured as a USB HID gadget exposing `/dev/hidg0`, and its
+**USB data port** (not the power-only port) connected to the gaming PC. That
+gadget setup is outside this script — if `/dev/hidg0` is missing on the Pi, the
+script will tell you so and fall back to mock mode.
