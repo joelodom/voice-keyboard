@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# voice-keyboard runtime state: per-deployment command edits made via the web
+# UI. Defaults are seeded from vk_config.DEFAULT_CONFIG on first run.
+commands.json

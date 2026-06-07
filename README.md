@@ -38,9 +38,12 @@ split across a short pause (within `WAKE_TIMEOUT`, default 3s).
 ```
 
 - **`stratagem <name>`** — fires a standard HD2 stratagem code (see full list
-  below). Defined in `STRATAGEMS` in `voice-keyboard.py`.
+  below).
 - **`communicate <name>`** — taps a key you've bound in-game (see full list
-  below). Defined in `COMM_KEYS`.
+  below).
+
+All commands — these and the instant ones below — are editable without touching
+code via the [web UI](#editing-commands) or `commands.json`.
 
 #### Stratagems (`stratagem <name>`)
 
@@ -116,8 +119,8 @@ split across a short pause (within `WAKE_TIMEOUT`, default 3s).
 
 #### Communications (`communicate <name>`)
 
-These tap a key you bind in-game — adjust the keys in `COMM_KEYS` to match
-your binds. Defaults:
+These tap a key you bind in-game — adjust them in the web UI or `commands.json`
+to match your binds. Defaults:
 
 | Say | Default key |
 |---|---|
@@ -137,7 +140,7 @@ Single words/phrases that fire immediately — **no wake word**:
 "grenade"   "primary"   "secondary"   "support"   "stim stim"
 ```
 
-See `INSTANT` in `voice-keyboard.py`.
+Edit these in the [web UI](#editing-commands) or `commands.json`.
 
 ## Quick start
 
@@ -213,27 +216,62 @@ unzip vosk-model-small-en-us-0.15.zip
 
 Point elsewhere with `--model /path/to/model`.
 
-## Configuration
+### Web UI (optional, for headless admin)
 
-Everything is tunable at the top of `voice-keyboard.py`:
+Only needed if you want the browser-based command editor:
 
-| Section | What it controls |
+```bash
+python3 -m pip install flask
+```
+
+See [Editing commands](#editing-commands) below.
+
+## Editing commands
+
+Commands live in **`commands.json`** (next to the scripts). The defaults are
+seeded from `vk_config.DEFAULT_CONFIG` on first run, so deleting `commands.json`
+restores the stock loadout. Edit it two ways:
+
+### Web UI (recommended — works headless)
+
+`webui.py` is a small Flask admin panel, ideal for a Pi you reach over your
+network. It edits the same `commands.json` the listener reads.
+
+```bash
+python3 webui.py                 # serves on http://0.0.0.0:5311
+python3 webui.py --port 5311 --host 0.0.0.0    # (defaults shown)
+```
+
+Then browse to `http://<pi-ip>:5311` and add or remove:
+
+- **Instant commands** — phrase → key tap, no wake word
+- **Wake groups** — a wake word (plus optional alias spellings) and its
+  following commands, each either a key tap or a stratagem direction code
+
+> ⚠️ Changes are written to `commands.json` and take effect the **next time
+> `voice-keyboard.py` restarts**. There is **no authentication** — only expose
+> port 5311 on a trusted LAN.
+
+### Editing commands.json directly
+
+Same structure the web UI produces. Valid keys: `A`–`Z`, `0`–`9`, `F1`–`F12`,
+`ENTER`, `ESC`, `BACKSPACE`, `TAB`, `SPACE`, `UP`/`DOWN`/`LEFT`/`RIGHT`.
+Stratagem codes use only `U D L R`. Keep command words inside common English so
+Vosk recognizes them well; add an alias for unusual names.
+
+## Hardware & timing tunables
+
+These stay at the top of `voice-keyboard.py` — they're about the keyboard
+hardware and input timing, not the command set:
+
+| Constant | What it controls |
 |---|---|
-| `KB` | game action → key (e.g. `grenade` → `G`) |
 | `STRAT_HOLD`, `STRAT_DIR_KEYS` | the stratagem menu key and direction keys |
 | Timing (`KEY_DOWN_S`, `WAKE_TIMEOUT`, `COOLDOWN_S`, …) | press durations and gaps — tune if the game misses inputs |
-| `STRATAGEMS` | stratagem name → directional code |
-| `COMM_KEYS` | communication name → in-game bind |
-| `INSTANT` | wake-word-free commands |
-| `WAKE_GROUPS` | wake words and their command tables |
 
 > **Verify your keybinds.** The defaults assume standard HD2 bindings. Check
-> each entry against your in-game Keybindings menu — items marked `CHECK` in the
-> source are the ones most likely to differ. Helldivers 2 selects emotes via a
+> each against your in-game Keybindings menu. Helldivers 2 selects emotes via a
 > mouse wheel, so `communicate` commands map to keys you bind manually in-game.
-
-When you add commands, keep the command words inside common English so Vosk
-recognizes them well; add an alias for unusual names.
 
 ## CLI reference
 

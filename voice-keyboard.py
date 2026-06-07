@@ -43,22 +43,18 @@ import os
 import sys
 import time
 
-# ============================================================================
-#  1. KEYBINDS  --  game action  ->  the keyboard key your game uses
-#     >>> VERIFY each of these against your in-game Keybindings menu. <<<
-#     Items marked CHECK are the ones most likely to differ on your setup.
-# ============================================================================
-KB = {
-    "primary":   "1",     # select primary weapon
-    "secondary": "2",     # select secondary/sidearm
-    "support":   "3",     # select support weapon (the one you call down)
-    "grenade":   "G",     # throw grenade
-    "stim":      "5",     # CHECK: stim / heal key (varies by setup)
-    "reload":    "R",
-    "interact":  "E",
-    "melee":     "C",     # CHECK
-}
+import vk_config
 
+# ============================================================================
+#  1. STRATAGEM MENU KEYS  --  how a stratagem code gets typed
+#     Per-command keys/codes now live in commands.json (seeded from
+#     vk_config.DEFAULT_CONFIG); edit them in the web UI or that file.
+#
+#     Default HD2 action -> key, for reference when filling those in
+#     (>>> VERIFY against your in-game Keybindings menu <<<):
+#         primary 1   secondary 2   support 3   grenade G   stim 5 (CHECK)
+#         reload R    interact E    melee C (CHECK)
+# ============================================================================
 # Stratagem menu: hold this, then tap directions, then release it.
 STRAT_HOLD = "CTRL"                                  # default HD2 = Left Ctrl
 STRAT_DIR_KEYS = {"U": "W", "D": "S", "L": "A", "R": "D"}
@@ -76,112 +72,51 @@ COOLDOWN_S   = 0.45    # ignore new commands this long after firing one
 HID_DEVICE   = "/dev/hidg0"
 
 # ============================================================================
-#  3. COMMAND TABLES
-#     Each value is a list of "steps". Helpers build them:
+#  3. COMMAND TABLES  --  loaded from commands.json (see vk_config.py)
+#     Each command is a list of "steps". Helpers build them:
 #         STRAT("U D R L U") -> stratagem code
 #         TAP("G")           -> tap one key
-#         TAPS("1","1")      -> tap several keys in order
 #         COMBO("CTRL","W")  -> hold modifier, tap key, release
-#     Add your own lines freely. Keep command words inside the Vosk lexicon
-#     (common English words recognize best; weird names may need an alias).
+#     Edit commands live in the web UI (webui.py, port 5311) or in
+#     commands.json; the defaults are seeded from vk_config.DEFAULT_CONFIG.
 # ============================================================================
 def STRAT(seq):  return [("strat", seq)]
 def TAP(k):      return [("key", k)]
 def TAPS(*ks):   return [("key", k) for k in ks]
 def COMBO(m, k): return [("combo", m, k)]
 
-# --- 3a. Stratagems:  say "stratagem <name>" --------------------------------
-#     Codes are the standard HD2 sequences (U=up D=down L=left R=right).
-STRATAGEMS = {
-    # --- Mission / general ---
-    "reinforce":            STRAT("U D R L U"),
-    "resupply":             STRAT("D D U R"),
-    "sos":                  STRAT("U D R U"),       # SOS Beacon
-    "hellbomb":             STRAT("D U L D U R D U"),
+def action_to_steps(action):
+    """Turn a commands.json action ({"type": "key"/"strat", "value": ...})
+    into the step list run_steps() understands."""
+    kind = action.get("type")
+    if kind == "key":
+        return TAP(action["value"])
+    if kind == "strat":
+        return STRAT(action["value"])
+    raise ValueError("Unknown action type %r" % kind)
 
-    # --- Eagle (airstrikes) ---
-    "airstrike":            STRAT("U R D R"),        # Eagle Airstrike
-    "cluster":              STRAT("U R D D R"),      # Eagle Cluster Bomb
-    "napalm":               STRAT("U R D U"),        # Eagle Napalm Airstrike
-    "smoke":                STRAT("U R U D"),        # Eagle Smoke Strike
-    "rockets":              STRAT("U R U L"),        # Eagle 110mm Rocket Pods
-    "strafe":               STRAT("U R R"),          # Eagle Strafing Run
-    "five hundred":         STRAT("U R D D D"),      # Eagle 500kg Bomb
-    "bomb":                 STRAT("U R D D D"),      # (alias for 500kg)
+def build_tables(cfg):
+    """Build the runtime INSTANT table and WAKE_GROUPS map from config."""
+    instant = {phrase: TAP(key) for phrase, key in cfg["instant"].items()}
+    wake_groups = {}
+    for wake, grp in cfg["wake_groups"].items():
+        table = {phrase: action_to_steps(action)
+                 for phrase, action in grp.get("commands", {}).items()}
+        for name in [wake] + grp.get("aliases", []):   # wake word + its aliases
+            wake_groups[name] = (wake, table)
+    return instant, wake_groups
 
-    # --- Orbital ---
-    "precision":            STRAT("R R U"),          # Orbital Precision Strike
-    "railcannon":           STRAT("R U D D R"),      # Orbital Railcannon Strike
-    "orbital laser":        STRAT("R D U R D"),      # Orbital Laser
-    "gatling barrage":      STRAT("R D L U U"),      # Orbital Gatling Barrage
-    "gas":                  STRAT("R R D R"),        # Orbital Gas Strike
-    "ems":                  STRAT("R R L D"),        # Orbital EMS Strike
+# Populated at startup from commands.json (see load_commands() / main()).
+INSTANT = {}
+# Wake word -> (group name, command table)
+WAKE_GROUPS = {}
 
-    # --- Support weapons ---
-    "machine gun":          STRAT("D L D U R"),
-    "stalwart":             STRAT("D L D U U L"),
-    "anti material":        STRAT("D L R U D"),      # Anti-Materiel Rifle
-    "expendable":           STRAT("D D L U R"),      # EAT-17
-    "recoilless":           STRAT("D L R R L"),
-    "flamethrower":         STRAT("D L U D U"),
-    "autocannon":           STRAT("D L D U U R"),
-    "railgun":              STRAT("D R D U L R"),
-    "spear":                STRAT("D D U D D"),
-    "quasar":               STRAT("D D U L R"),      # Quasar Cannon
-    "grenade launcher":     STRAT("D L U U D"),
-    "laser cannon":         STRAT("D L D U L"),
-    "arc thrower":          STRAT("D R D U L L"),
-
-    # --- Backpacks ---
-    "jump pack":            STRAT("D U U D U"),
-    "supply pack":          STRAT("D L D U U D"),
-    "guard dog":            STRAT("D U L U R D"),
-    "shield pack":          STRAT("D U L R L R"),    # Shield Generator Pack
-
-    # --- Sentries / emplacements ---
-    "machine gun sentry":   STRAT("D U R R U"),
-    "gatling sentry":       STRAT("D U R L"),
-    "mortar sentry":        STRAT("D U R R D"),
-    "autocannon sentry":    STRAT("D U R U L U"),
-    "rocket sentry":        STRAT("D U R R L"),
-    "tesla":                STRAT("D U R U L R"),    # Tesla Tower
-
-    # >>> Add more here, e.g.:
-    # "three eighty":       STRAT("R D U U L D D"),  # Orbital 380mm HE Barrage
-}
-
-# --- 3b. Communications / emotes:  say "communicate <name>" ------------------
-#     NOTE: Helldivers 2 selects emotes via a WHEEL (hold a key + move the
-#     mouse), which a keyboard can't drive. So these map to KEYS you bind in
-#     game (many players bind individual emotes/pings to keys). Set the keys
-#     below to match YOUR binds, then add more. The ping line uses your
-#     interact-style "look here" bind -- adjust as needed.
-COMM_KEYS = {
-    "ping":        "Q",   # CHECK: "look here" / notice ping
-    "affirmative": "F1",  # bind these in game to whatever you like
-    "negative":    "F2",
-    "hello":       "F3",
-    "thank you":   "F4",
-    "follow":      "F5",
-    "rally":       "F6",
-}
-COMMUNICATIONS = {name: TAP(key) for name, key in COMM_KEYS.items()}
-
-# --- 3c. Instant commands:  no wake word needed -----------------------------
-INSTANT = {
-    "grenade":   TAP(KB["grenade"]),
-    "primary":   TAP(KB["primary"]),
-    "secondary": TAP(KB["secondary"]),
-    "support":   TAP(KB["support"]),
-    "stim stim": TAP(KB["stim"]),   # requires the two-word phrase to avoid accidental stims
-}
-
-# Wake word  ->  (group name, command table)
-WAKE_GROUPS = {
-    "stratagem":   ("stratagem",   STRATAGEMS),
-    "strategem":   ("stratagem",   STRATAGEMS),   # common misspelling/transcription
-    "communicate": ("communicate", COMMUNICATIONS),
-}
+def load_commands():
+    """Read commands.json (seeding defaults if absent) into the globals the
+    Controller and grammar builder use."""
+    global INSTANT, WAKE_GROUPS
+    cfg = vk_config.load_config()
+    INSTANT, WAKE_GROUPS = build_tables(cfg)
 
 # ============================================================================
 #  4. USB HID KEYBOARD OUTPUT
@@ -367,10 +302,11 @@ class Controller:
 def build_grammar():
     """Lock recognition to only the words we care about (huge reliability win)."""
     words = set()
-    sources = [WAKE_GROUPS.keys(), STRATAGEMS.keys(),
-               COMMUNICATIONS.keys(), INSTANT.keys()]
-    for src in sources:
-        for phrase in src:
+    for phrase in INSTANT:
+        words.update(phrase.split())
+    for wake, (gname, table) in WAKE_GROUPS.items():
+        words.update(wake.split())
+        for phrase in table:
             words.update(phrase.split())
     grammar = sorted(words) + ["[unk]"]
     return json.dumps(grammar)
@@ -436,6 +372,9 @@ def main():
     if args.list_audio:
         list_audio()
         return
+
+    # Load command definitions from commands.json (web UI / vk_config defaults).
+    load_commands()
 
     # Use mock mode if asked, or automatically when there's no real HID device
     # (i.e. you're on a Mac/PC rather than the configured Pi).
