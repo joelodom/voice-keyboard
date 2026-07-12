@@ -57,13 +57,13 @@ DEFAULT_CONFIG = {
     },
     "wake_groups": {
         "stratagem": {
-            "aliases": ["strategem"],   # common transcription
+            "aliases": [],   # (the "strategem" misspelling is not in the Vosk lexicon)
             "commands": {
                 # Mission / general
                 "reinforce":          {"type": "strat", "value": "U D R L U"},
                 "resupply":           {"type": "strat", "value": "D D U R"},
                 "sos":                {"type": "strat", "value": "U D R U"},
-                "hellbomb":           {"type": "strat", "value": "D U L D U R D U"},
+                "hell bomb":          {"type": "strat", "value": "D U L D U R D U"},
                 # Eagle
                 "airstrike":          {"type": "strat", "value": "U R D R"},
                 "cluster":            {"type": "strat", "value": "U R D D R"},
@@ -75,7 +75,7 @@ DEFAULT_CONFIG = {
                 "bomb":               {"type": "strat", "value": "U R D D D"},
                 # Orbital
                 "precision":          {"type": "strat", "value": "R R U"},
-                "railcannon":         {"type": "strat", "value": "R U D D R"},
+                "rail cannon":        {"type": "strat", "value": "R U D D R"},
                 "orbital laser":      {"type": "strat", "value": "R D U R D"},
                 "gatling barrage":    {"type": "strat", "value": "R D L U U"},
                 "gas":                {"type": "strat", "value": "R R D R"},
@@ -85,10 +85,10 @@ DEFAULT_CONFIG = {
                 "stalwart":           {"type": "strat", "value": "D L D U U L"},
                 "anti material":      {"type": "strat", "value": "D L R U D"},
                 "expendable":         {"type": "strat", "value": "D D L U R"},
-                "recoilless":         {"type": "strat", "value": "D L R R L"},
+                "recoil":             {"type": "strat", "value": "D L R R L"},
                 "flamethrower":       {"type": "strat", "value": "D L U D U"},
-                "autocannon":         {"type": "strat", "value": "D L D U U R"},
-                "railgun":            {"type": "strat", "value": "D R D U L R"},
+                "auto cannon":        {"type": "strat", "value": "D L D U U R"},
+                "rail gun":           {"type": "strat", "value": "D R D U L R"},
                 "spear":              {"type": "strat", "value": "D D U D D"},
                 "quasar":             {"type": "strat", "value": "D D U L R"},
                 "grenade launcher":   {"type": "strat", "value": "D L U U D"},
@@ -103,7 +103,7 @@ DEFAULT_CONFIG = {
                 "machine gun sentry": {"type": "strat", "value": "D U R R U"},
                 "gatling sentry":     {"type": "strat", "value": "D U R L"},
                 "mortar sentry":      {"type": "strat", "value": "D U R R D"},
-                "autocannon sentry":  {"type": "strat", "value": "D U R U L U"},
+                "auto cannon sentry": {"type": "strat", "value": "D U R U L U"},
                 "rocket sentry":      {"type": "strat", "value": "D U R R L"},
                 "tesla":              {"type": "strat", "value": "D U R U L R"},
             },

@@ -351,17 +351,56 @@ class Controller:
 # ============================================================================
 #  6. AUDIO + VOSK
 # ============================================================================
+def grammar_words():
+    """Map each word the grammar needs -> the commands that need it."""
+    words = {}
+    def add(word, where):
+        words.setdefault(word, set()).add(where)
+    for phrase in INSTANT:
+        for w in phrase.split():
+            add(w, "instant '%s'" % phrase)
+    for wake, (gname, table) in WAKE_GROUPS.items():
+        for w in wake.split():
+            add(w, "wake word '%s'" % wake)
+        for phrase in table:
+            for w in phrase.split():
+                add(w, "%s '%s'" % (gname, phrase))
+    return words
+
 def build_grammar():
     """Lock recognition to only the words we care about (huge reliability win)."""
-    words = set()
-    for phrase in INSTANT:
-        words.update(phrase.split())
-    for wake, (gname, table) in WAKE_GROUPS.items():
-        words.update(wake.split())
-        for phrase in table:
-            words.update(phrase.split())
-    grammar = sorted(words) + ["[unk]"]
-    return json.dumps(grammar)
+    return json.dumps(sorted(grammar_words()) + ["[unk]"])
+
+def find_oov_words(model):
+    """Grammar words the model can NEVER emit: Kaldi silently drops grammar
+    words missing from the model's lexicon, so their commands just never
+    fire, with nothing in the UX saying why. Returns (missing, supported);
+    missing is a list of (word, [affected commands]), supported is False if
+    this vosk build has no word-lookup API."""
+    lookup = (getattr(model, "vosk_model_find_word", None)
+              or getattr(model, "FindWord", None))
+    if lookup is None:
+        return [], False
+    words = grammar_words()
+    missing = []
+    for w in sorted(words):
+        try:
+            if lookup(w) < 0:
+                missing.append((w, sorted(words[w])))
+        except Exception:
+            return [], False
+    return missing, True
+
+def print_oov_warning(missing):
+    print("\n" + "!" * 74)
+    print("WARNING: %d word(s) are NOT in this Vosk model's vocabulary."
+          % len(missing))
+    print("The recognizer can never output them, so these commands CANNOT fire:")
+    for w, contexts in missing:
+        print("  %-18s needed by: %s" % (w, "; ".join(contexts)))
+    print("Rename those phrases (web UI or commands.json) using common English")
+    print("words, then re-run: python3 voice-keyboard.py --check-vocab")
+    print("!" * 74 + "\n")
 
 def list_audio():
     import pyaudio
@@ -382,6 +421,9 @@ def listen_loop(model_path, device_index, controller):
                  "Download e.g. vosk-model-small-en-us-0.15 and unzip it there." % model_path)
 
     model = Model(model_path)
+    missing, supported = find_oov_words(model)
+    if missing:
+        print_oov_warning(missing)
     rec = KaldiRecognizer(model, 16000, build_grammar())
     rec.SetWords(True)
 
@@ -419,6 +461,9 @@ def main():
                     help="fire a single phrase through the HID output and exit (no mic)")
     ap.add_argument("--mock", action="store_true",
                     help="never touch /dev/hidg0; print keystrokes instead (for Mac/PC testing)")
+    ap.add_argument("--check-vocab", action="store_true",
+                    help="check every command word against the Vosk model's "
+                         "vocabulary and exit (no mic, no HID device needed)")
     args = ap.parse_args()
 
     if args.list_audio:
@@ -427,6 +472,25 @@ def main():
 
     # Load command definitions from commands.json (web UI / vk_config defaults).
     load_commands()
+
+    if args.check_vocab:
+        try:
+            from vosk import Model, SetLogLevel
+        except ImportError:
+            sys.exit("ERROR: vosk is not installed (python3 -m pip install vosk).")
+        if not os.path.isdir(args.model):
+            sys.exit("ERROR: Vosk model not found at %s" % args.model)
+        SetLogLevel(-1)
+        missing, supported = find_oov_words(Model(args.model))
+        if not supported:
+            sys.exit("This vosk build has no word-lookup API; cannot check. "
+                     "Upgrade vosk (pip install -U vosk) and retry.")
+        if missing:
+            print_oov_warning(missing)
+            sys.exit(1)
+        print("Vocabulary check OK: all %d words used by your commands are in "
+              "the model." % len(grammar_words()))
+        return
 
     # Mock mode: explicit with --mock, automatic on non-Linux platforms.
     # On Linux (the Pi), a missing /dev/hidg0 is a hard ERROR -- silently

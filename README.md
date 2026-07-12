@@ -54,7 +54,7 @@ code via the [web UI](#editing-commands) or `commands.json`.
 | `reinforce` | Reinforce | U D R L U |
 | `resupply` | Resupply | D D U R |
 | `sos` | SOS Beacon | U D R U |
-| `hellbomb` | Hellbomb | D U L D U R D U |
+| `hell bomb` | Hellbomb | D U L D U R D U |
 
 **Eagle (airstrikes)**
 
@@ -73,7 +73,7 @@ code via the [web UI](#editing-commands) or `commands.json`.
 | Say | Stratagem | Code |
 |---|---|---|
 | `precision` | Orbital Precision Strike | R R U |
-| `railcannon` | Orbital Railcannon Strike | R U D D R |
+| `rail cannon` | Orbital Railcannon Strike | R U D D R |
 | `orbital laser` | Orbital Laser | R D U R D |
 | `gatling barrage` | Orbital Gatling Barrage | R D L U U |
 | `gas` | Orbital Gas Strike | R R D R |
@@ -87,10 +87,10 @@ code via the [web UI](#editing-commands) or `commands.json`.
 | `stalwart` | Stalwart | D L D U U L |
 | `anti material` | Anti-Materiel Rifle | D L R U D |
 | `expendable` | EAT-17 | D D L U R |
-| `recoilless` | Recoilless Rifle | D L R R L |
+| `recoil` | Recoilless Rifle | D L R R L |
 | `flamethrower` | Flamethrower | D L U D U |
-| `autocannon` | Autocannon | D L D U U R |
-| `railgun` | Railgun | D R D U L R |
+| `auto cannon` | Autocannon | D L D U U R |
+| `rail gun` | Railgun | D R D U L R |
 | `spear` | Spear | D D U D D |
 | `quasar` | Quasar Cannon | D D U L R |
 | `grenade launcher` | Grenade Launcher | D L U U D |
@@ -113,7 +113,7 @@ code via the [web UI](#editing-commands) or `commands.json`.
 | `machine gun sentry` | Machine Gun Sentry | D U R R U |
 | `gatling sentry` | Gatling Sentry | D U R L |
 | `mortar sentry` | Mortar Sentry | D U R R D |
-| `autocannon sentry` | Autocannon Sentry | D U R U L U |
+| `auto cannon sentry` | Autocannon Sentry | D U R U L U |
 | `rocket sentry` | Rocket Sentry | D U R R L |
 | `tesla` | Tesla Tower | D U R U L R |
 
@@ -258,8 +258,19 @@ Then browse to `http://<pi-ip>:5311` and add or remove:
 
 Same structure the web UI produces. Valid keys: `A`–`Z`, `0`–`9`, `F1`–`F12`,
 `ENTER`, `ESC`, `BACKSPACE`, `TAB`, `SPACE`, `UP`/`DOWN`/`LEFT`/`RIGHT`.
-Stratagem codes use only `U D L R`. Keep command words inside common English so
-Vosk recognizes them well; add an alias for unusual names.
+Stratagem codes use only `U D L R`.
+
+**Keep command words inside common English.** A word that isn't in the Vosk
+model's vocabulary can never be recognized — the command silently never fires
+(this is why the defaults say `hell bomb` and `rail cannon`, not `hellbomb`
+and `railcannon`). After editing, verify with:
+
+```bash
+python3 voice-keyboard.py --check-vocab
+```
+
+The listener also runs this check at startup and prints a warning listing any
+unrecognizable commands.
 
 ## Hardware & timing tunables
 
@@ -284,6 +295,8 @@ hardware and input timing, not the command set:
 --list-audio      list input devices and exit
 --test PHRASE     fire a single phrase through the output and exit (no mic)
 --mock            never touch /dev/hidg0; print keystrokes instead
+--check-vocab     check every command word against the Vosk model's
+                  vocabulary and exit (no mic, no HID device needed)
 ```
 
 ## Hardware (Pi setup)
