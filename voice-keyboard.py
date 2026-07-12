@@ -38,8 +38,10 @@ Requirements:  pip3 install vosk pyaudio   (+ a Vosk model unzipped on disk)
 """
 
 import argparse
+import atexit
 import json
 import os
+import signal
 import sys
 import time
 
@@ -171,6 +173,10 @@ class Keyboard:
                      "To test on a Mac/PC, just run without a Pi -- mock mode turns "
                      "on automatically (or pass --mock)." % self.path)
         self.f = open(self.path, "wb", buffering=0)
+        # Non-blocking: writes to /dev/hidg0 block forever if the host stops
+        # polling (PC asleep, cable half-out). Better to drop the command
+        # with a message than to freeze the listener.
+        os.set_blocking(self.f.fileno(), False)
 
     def _sleep(self, secs):
         if not self.mock:
@@ -181,12 +187,20 @@ class Keyboard:
         report[0] = modifier
         for i, k in enumerate(list(keys)[:6]):
             report[2 + i] = k
-        self.f.write(bytes(report))
+        n = self.f.write(bytes(report))
+        if n != 8:  # None (would-block) or short write
+            raise OSError("PC is not accepting keystrokes "
+                          "(asleep, or USB data cable disconnected?)")
 
     def release(self):
-        if self.mock:
+        """All keys and modifiers up. Best effort: this runs on error and
+        exit paths, so it must never raise."""
+        if self.mock or self.f is None:
             return
-        self._report(0, [])
+        try:
+            self._report(0, [])
+        except OSError:
+            pass
 
     def tap(self, name, modifier=0):
         if self.mock:
@@ -224,16 +238,25 @@ class Keyboard:
         self._sleep(KEY_GAP_S)
 
     def run_steps(self, steps):
-        for step in steps:
-            kind = step[0]
-            if kind == "strat":
-                self.stratagem(step[1])
-            elif kind == "key":
-                self.tap(step[1])
-            elif kind == "combo":
-                self.combo(step[1], step[2])
-            else:
-                print("  (skipping unknown step %r)" % (step,))
+        """Run a command's steps. A failure mid-sequence (bad step, host not
+        polling) must neither kill the listener nor leave the stratagem
+        modifier held down on the PC -- hence the catch-all and the
+        unconditional release."""
+        try:
+            for step in steps:
+                kind = step[0]
+                if kind == "strat":
+                    self.stratagem(step[1])
+                elif kind == "key":
+                    self.tap(step[1])
+                elif kind == "combo":
+                    self.combo(step[1], step[2])
+                else:
+                    print("  (skipping unknown step %r)" % (step,))
+        except Exception as e:
+            print("  !! could not send keystrokes: %s" % e)
+        finally:
+            self.release()
 
 # ============================================================================
 #  5. COMMAND PARSER
@@ -411,6 +434,10 @@ def main():
 
     kbd = Keyboard(HID_DEVICE, mock=mock)
     kbd.open()
+    # Never leave the PC with a key stuck down: release on every exit path,
+    # including systemd's SIGTERM and crashes anywhere in the listen loop.
+    atexit.register(kbd.release)
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
     controller = Controller(kbd)
 
     if args.test is not None:
