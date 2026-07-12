@@ -1,0 +1,19 @@
+# Creates /dev/hidg0 at boot, before the voice keyboard starts.
+#
+# Install (adjust the ExecStart path to where you cloned the repo):
+#   sudo cp setup/vk-gadget.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now vk-gadget.service
+
+[Unit]
+Description=USB HID keyboard gadget for voice-keyboard (/dev/hidg0)
+After=systemd-modules-load.service sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/pi/voice-keyboard/setup/create_keyboard_gadget.sh
+
+[Install]
+WantedBy=multi-user.target

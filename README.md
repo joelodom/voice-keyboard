@@ -161,6 +161,9 @@ python3 voice-keyboard.py                      # or: --device N
 
 ### Running on the Pi (real keyboard output)
 
+One-time first: set up the USB HID gadget — see [Hardware](#hardware-pi-setup)
+and [`setup/README.md`](setup/README.md). Then:
+
 ```bash
 sudo python3 voice-keyboard.py --list-audio                          # find your mic
 sudo python3 voice-keyboard.py --device 1 --test "stratagem reinforce"  # fire once
@@ -301,7 +304,18 @@ hardware and input timing, not the command set:
 
 ## Hardware (Pi setup)
 
-The Pi must be configured as a USB HID gadget exposing `/dev/hidg0`, and its
-**USB data port** (not the power-only port) connected to the gaming PC. If
-`/dev/hidg0` is missing on the Pi, the script exits with an error telling you
-how to set it up.
+The Pi must be configured as a USB HID gadget exposing `/dev/hidg0`, with its
+**USB data port** (not the power-only port) connected to the gaming PC.
+Everything needed lives in [`setup/`](setup/):
+
+```bash
+# one-time boot config first (see setup/README.md), then:
+sudo ./setup/create_keyboard_gadget.sh                 # creates /dev/hidg0
+sudo cp setup/vk-gadget.service /etc/systemd/system/   # optional: recreate at boot
+sudo systemctl enable --now vk-gadget.service
+```
+
+See [`setup/README.md`](setup/README.md) for supported Pi models (Zero 2 W
+recommended; Pi 3B can't do gadget mode at all), boot configuration,
+end-to-end verification, and troubleshooting. If `/dev/hidg0` is missing on
+the Pi, `voice-keyboard.py` exits with an error pointing here.
