@@ -146,7 +146,9 @@ Edit these in the [web UI](#editing-commands) or `commands.json`.
 
 ### Testing on a Mac/PC (no Pi, no HID device)
 
-Mock mode turns on automatically when there's no `/dev/hidg0`.
+Mock mode turns on automatically on non-Linux platforms. (On desktop Linux,
+pass `--mock` — on Linux a missing `/dev/hidg0` is treated as an error so a
+broken Pi setup can't silently pretend to work.)
 
 ```bash
 # Fire a single phrase through the parser — no mic, no dependencies needed:
@@ -287,6 +289,6 @@ hardware and input timing, not the command set:
 ## Hardware (Pi setup)
 
 The Pi must be configured as a USB HID gadget exposing `/dev/hidg0`, and its
-**USB data port** (not the power-only port) connected to the gaming PC. That
-gadget setup is outside this script — if `/dev/hidg0` is missing on the Pi, the
-script will tell you so and fall back to mock mode.
+**USB data port** (not the power-only port) connected to the gaming PC. If
+`/dev/hidg0` is missing on the Pi, the script exits with an error telling you
+how to set it up.

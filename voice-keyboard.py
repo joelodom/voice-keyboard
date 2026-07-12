@@ -27,8 +27,10 @@ Testing on a Mac/PC (no Pi, no HID device)
    python3 voice-keyboard.py --list-audio             # find your mic
    python3 voice-keyboard.py                          # live: speak, watch stdout
    python3 voice-keyboard.py --test "stratagem reinforce"   # one-shot, no mic
-   Mock mode turns on automatically when there is no /dev/hidg0 (i.e. on a Mac).
-   It PRINTS the keystrokes it would have sent instead of sending them.
+   Mock mode turns on automatically on non-Linux platforms (e.g. a Mac); it
+   PRINTS the keystrokes it would have sent instead of sending them.
+   On Linux/the Pi, a missing /dev/hidg0 is an ERROR unless you pass --mock,
+   so a broken gadget setup can't silently pretend to work.
 
 (On the Pi, run with sudo or give your user write access to /dev/hidg0.)
 
@@ -167,12 +169,12 @@ class Keyboard:
         if self.mock:
             print("[mock keyboard] no HID device touched -- keystrokes are printed only\n")
             return
-        if not os.path.exists(self.path):
-            sys.exit("ERROR: %s not found. Run create_keyboard_gadget.sh first "
-                     "(and connect the Pi's USB -- not PWR -- port to the PC).\n"
-                     "To test on a Mac/PC, just run without a Pi -- mock mode turns "
-                     "on automatically (or pass --mock)." % self.path)
-        self.f = open(self.path, "wb", buffering=0)
+        try:
+            self.f = open(self.path, "wb", buffering=0)
+        except OSError as e:
+            sys.exit("ERROR: could not open %s (%s).\n"
+                     "If this is a permission error, run with sudo or give your "
+                     "user write access to the device." % (self.path, e))
         # Non-blocking: writes to /dev/hidg0 block forever if the host stops
         # polling (PC asleep, cable half-out). Better to drop the command
         # with a message than to freeze the listener.
@@ -426,11 +428,23 @@ def main():
     # Load command definitions from commands.json (web UI / vk_config defaults).
     load_commands()
 
-    # Use mock mode if asked, or automatically when there's no real HID device
-    # (i.e. you're on a Mac/PC rather than the configured Pi).
-    mock = args.mock or sys.platform != "linux" or not os.path.exists(HID_DEVICE)
-    if mock and not args.mock:
-        print("(no %s found -- running in mock mode; keystrokes will be printed)" % HID_DEVICE)
+    # Mock mode: explicit with --mock, automatic on non-Linux platforms.
+    # On Linux (the Pi), a missing /dev/hidg0 is a hard ERROR -- silently
+    # falling back to mock there would look alive in the console while the
+    # game receives nothing.
+    if args.mock:
+        mock = True
+    elif sys.platform != "linux":
+        mock = True
+        print("(non-Linux platform -- mock mode; keystrokes will be printed, not sent)")
+    else:
+        mock = False
+        if not os.path.exists(HID_DEVICE):
+            sys.exit(
+                "ERROR: %s not found -- the USB HID keyboard gadget is not set up.\n"
+                "Run setup/create_keyboard_gadget.sh as root (see setup/README.md),\n"
+                "and connect the Pi's USB data port (not PWR) to the PC.\n"
+                "To test without sending keystrokes, pass --mock." % HID_DEVICE)
 
     kbd = Keyboard(HID_DEVICE, mock=mock)
     kbd.open()
