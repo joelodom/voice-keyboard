@@ -27,6 +27,8 @@ Schema (commands.json):
 import copy
 import json
 import os
+import sys
+import time
 
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "commands.json")
 
@@ -123,17 +125,41 @@ DEFAULT_CONFIG = {
 
 
 def load_config(write_default=True):
-    """Load commands.json, or seed it from DEFAULT_CONFIG if it doesn't exist."""
+    """Load, canonicalize, and VALIDATE commands.json.
+
+    Seeds DEFAULT_CONFIG if the file is missing. A corrupt (unparseable)
+    file is renamed to commands.json.bad-<timestamp> and defaults are
+    reseeded so the listener can still start; the user's edits stay in the
+    renamed file. Raises ValueError if the file parses but contains
+    commands the HID layer couldn't fire -- catching that here beats a
+    crash at fire time, mid-game."""
+    raw = None
     if os.path.exists(CONFIG_PATH):
-        with open(CONFIG_PATH, "r") as f:
-            cfg = json.load(f)
-        return _normalize(cfg)
-    cfg = copy.deepcopy(DEFAULT_CONFIG)
-    if write_default:
         try:
-            save_config(cfg)
-        except OSError:
-            pass  # read-only filesystem etc. -- still usable in memory
+            with open(CONFIG_PATH, "r") as f:
+                raw = json.load(f)
+        except ValueError as e:
+            backup = "%s.bad-%d" % (CONFIG_PATH, int(time.time()))
+            try:
+                os.replace(CONFIG_PATH, backup)
+                kept = "your edits were saved to %s" % backup
+            except OSError:
+                kept = "the file was left in place"
+            sys.stderr.write(
+                "WARNING: %s is not valid JSON (%s);\n"
+                "         %s -- restoring defaults.\n"
+                % (CONFIG_PATH, e, kept))
+    if raw is None:
+        cfg = _normalize(copy.deepcopy(DEFAULT_CONFIG))
+        validate_config(cfg)
+        if write_default:
+            try:
+                save_config(cfg)
+            except OSError:
+                pass  # read-only filesystem etc. -- still usable in memory
+        return cfg
+    cfg = _normalize(raw)
+    validate_config(cfg)
     return cfg
 
 
@@ -149,15 +175,70 @@ def save_config(cfg):
     return cfg
 
 
+def _norm_phrase(p):
+    """Lowercase and collapse whitespace -- the same shape utterances are
+    matched in by the listener."""
+    return " ".join(str(p).lower().split())
+
+
 def _normalize(cfg):
-    """Fill in any missing top-level structure so callers can rely on it."""
-    cfg = copy.deepcopy(cfg)
-    cfg.setdefault("instant", {})
-    cfg.setdefault("wake_groups", {})
-    for grp in cfg["wake_groups"].values():
-        grp.setdefault("aliases", [])
-        grp.setdefault("commands", {})
-    return cfg
+    """Canonicalize a config into the exact shapes the HID layer fires:
+    phrases lowercased, key names uppercased, stratagem codes uppercased
+    space-separated tokens, aliases a deduplicated list of phrases.
+    Raises ValueError when the structure isn't the documented schema."""
+    if not isinstance(cfg, dict):
+        raise ValueError("Config root must be a JSON object")
+    out = {"instant": {}, "wake_groups": {}}
+    instant = cfg.get("instant", {})
+    if not isinstance(instant, dict):
+        raise ValueError("'instant' must be an object of phrase -> key")
+    for phrase, key in instant.items():
+        norm = _norm_phrase(phrase)
+        if norm in out["instant"]:
+            raise ValueError("Duplicate instant phrase %r" % norm)
+        out["instant"][norm] = str(key).upper()
+    wake_groups = cfg.get("wake_groups", {})
+    if not isinstance(wake_groups, dict):
+        raise ValueError("'wake_groups' must be an object of wake word -> group")
+    for wake, grp in wake_groups.items():
+        if not isinstance(grp, dict):
+            raise ValueError("Wake group %r must be an object" % wake)
+        aliases = grp.get("aliases", [])
+        if isinstance(aliases, str):
+            aliases = [aliases]
+        if not isinstance(aliases, list):
+            raise ValueError("Aliases of wake group %r must be a list" % wake)
+        seen, alias_list = set(), []
+        for a in aliases:
+            a = _norm_phrase(a)
+            if a and a not in seen:
+                seen.add(a)
+                alias_list.append(a)
+        commands_in = grp.get("commands", {})
+        if not isinstance(commands_in, dict):
+            raise ValueError("Commands of wake group %r must be an object" % wake)
+        commands = {}
+        for phrase, action in commands_in.items():
+            if not isinstance(action, dict):
+                raise ValueError("Action for '%s / %s' must be an object"
+                                 % (wake, phrase))
+            kind = action.get("type")
+            value = action.get("value", "")
+            if kind == "key":
+                value = str(value).upper()
+            elif kind == "strat":
+                value = " ".join(str(value).replace(",", " ").upper().split())
+            norm = _norm_phrase(phrase)
+            if norm in commands:
+                raise ValueError("Duplicate phrase %r under wake group %r"
+                                 % (norm, wake))
+            commands[norm] = {"type": kind, "value": value}
+        norm_wake = _norm_phrase(wake)
+        if norm_wake in out["wake_groups"]:
+            raise ValueError("Duplicate wake group %r" % norm_wake)
+        out["wake_groups"][norm_wake] = {"aliases": alias_list,
+                                         "commands": commands}
+    return out
 
 
 def validate_config(cfg):
@@ -180,6 +261,21 @@ def validate_config(cfg):
             else:
                 raise ValueError("Unknown action type %r for '%s / %s'"
                                  % (kind, wake, phrase))
+    # Cross-table name collisions. Without these checks the runtime tables
+    # would resolve the clash by silent overwrite (build_tables), or a wake
+    # word would shadow an instant command (wake parsing runs first).
+    owner = {}
+    for wake, grp in cfg["wake_groups"].items():
+        for name in [wake] + grp.get("aliases", []):
+            if name in owner and owner[name] != wake:
+                raise ValueError("Wake word/alias %r is claimed by both %r and %r"
+                                 % (name, owner[name], wake))
+            owner[name] = wake
+    for phrase in cfg["instant"]:
+        if phrase in owner:
+            raise ValueError("Instant phrase %r collides with a wake word/alias "
+                             "of group %r (wake words shadow instant commands)"
+                             % (phrase, owner[phrase]))
     return True
 
 

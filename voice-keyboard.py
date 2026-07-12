@@ -113,9 +113,15 @@ WAKE_GROUPS = {}
 
 def load_commands():
     """Read commands.json (seeding defaults if absent) into the globals the
-    Controller and grammar builder use."""
+    Controller and grammar builder use. A file the HID layer couldn't fire
+    is a clean startup error here, not a crash at fire time mid-game."""
     global INSTANT, WAKE_GROUPS
-    cfg = vk_config.load_config()
+    try:
+        cfg = vk_config.load_config()
+    except ValueError as e:
+        sys.exit("ERROR in %s: %s\n"
+                 "Fix the file (or delete it to restore the defaults) and retry."
+                 % (vk_config.CONFIG_PATH, e))
     INSTANT, WAKE_GROUPS = build_tables(cfg)
 
 # ============================================================================

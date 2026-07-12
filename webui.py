@@ -378,7 +378,10 @@ async function save() {
 async function init() {
   const meta = await (await fetch("/api/meta")).json();
   KEYS = meta.keys; DIRS = meta.dirs;
-  config = await (await fetch("/api/config")).json();
+  const res = await fetch("/api/config");
+  const data = await res.json();
+  if (res.ok) config = data;
+  else toast("✖ " + (data.error || "Failed to load config"), false);
   renderInstant();
   renderGroups();
   document.getElementById("add-instant").onclick = () => addInstantRow("", "G");
@@ -404,7 +407,10 @@ def meta():
 
 @app.route("/api/config", methods=["GET"])
 def get_config():
-    return jsonify(vk_config.load_config())
+    try:
+        return jsonify(vk_config.load_config())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/api/config", methods=["POST"])
@@ -418,6 +424,8 @@ def post_config():
         return jsonify({"error": str(e)}), 400
     except OSError as e:
         return jsonify({"error": "Could not write commands.json: %s" % e}), 500
+    except Exception as e:  # malformed structure the validator didn't name
+        return jsonify({"error": "Invalid config: %s" % e}), 400
     count = len(saved["instant"]) + sum(
         len(g["commands"]) for g in saved["wake_groups"].values())
     return jsonify({"config": saved, "count": count})
