@@ -426,7 +426,7 @@ def post_config():
 def main():
     ap = argparse.ArgumentParser(description="Super Earth voice-command admin UI")
     ap.add_argument("--host", default="0.0.0.0", help="bind address (default 0.0.0.0)")
-    ap.add_argument("--port", type=int, default=4311, help="port (default 4311)")
+    ap.add_argument("--port", type=int, default=5311, help="port (default 5311)")
     ap.add_argument("--debug", action="store_true", help="enable Flask debug reloader")
     args = ap.parse_args()
     print("Super Earth admin UI on http://%s:%d  (commands.json: %s)"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-helldivers_voice.py  --  Voice-controlled USB keyboard for Helldivers 2 (PC)
+voice-keyboard.py  --  Voice-controlled USB keyboard for Helldivers 2 (PC)
 
 Pipeline:  USB headset  ->  Vosk (offline, vocabulary-locked)  ->  command parser
            ->  USB HID keyboard reports written to /dev/hidg0  ->  your PC
@@ -18,15 +18,15 @@ How commands work
 
 Quick start
 -----------
-   sudo python3 helldivers_voice.py --list-audio        # find your mic index
-   sudo python3 helldivers_voice.py --device 1 --test "stratagem reinforce"   # no mic, just fire once
-   sudo python3 helldivers_voice.py --device 1          # live listening (on the Pi)
+   sudo python3 voice-keyboard.py --list-audio        # find your mic index
+   sudo python3 voice-keyboard.py --device 1 --test "stratagem reinforce"   # no mic, just fire once
+   sudo python3 voice-keyboard.py --device 1          # live listening (on the Pi)
 
 Testing on a Mac/PC (no Pi, no HID device)
 ------------------------------------------
-   python3 helldivers_voice.py --list-audio             # find your mic
-   python3 helldivers_voice.py                          # live: speak, watch stdout
-   python3 helldivers_voice.py --test "stratagem reinforce"   # one-shot, no mic
+   python3 voice-keyboard.py --list-audio             # find your mic
+   python3 voice-keyboard.py                          # live: speak, watch stdout
+   python3 voice-keyboard.py --test "stratagem reinforce"   # one-shot, no mic
    Mock mode turns on automatically when there is no /dev/hidg0 (i.e. on a Mac).
    It PRINTS the keystrokes it would have sent instead of sending them.
 

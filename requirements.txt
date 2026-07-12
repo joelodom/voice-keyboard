@@ -1,0 +1,11 @@
+# Runtime dependencies for live mic listening (voice-keyboard.py).
+# The --test one-shot path needs only the Python standard library.
+#
+# vosk >= 0.3.45 is required for the endpointer/grammar APIs the roadmap
+# builds on; pyaudio needs the PortAudio headers at build time
+# (macOS: brew install portaudio / Pi: sudo apt install portaudio19-dev).
+vosk>=0.3.45
+pyaudio>=0.2.13
+
+# Optional: web admin UI (webui.py).
+flask>=3.0
