@@ -235,12 +235,24 @@ class Keyboard:
 def normalize(text):
     return " ".join(text.lower().split())
 
-def longest_match(table, text):
-    """Return the steps for the longest table key that appears in text."""
-    best_key, best_len = None, -1
+def find_subseq(toks, phrase_toks):
+    """Index of phrase_toks as a contiguous run inside toks, or -1."""
+    n = len(phrase_toks)
+    for i in range(len(toks) - n + 1):
+        if toks[i:i + n] == phrase_toks:
+            return i
+    return -1
+
+def longest_match(table, toks):
+    """Return (key, steps) for the longest table phrase (most words) that
+    appears as a contiguous run of whole words in toks. Matching on word
+    boundaries (not substrings) keeps 'bomb' from matching inside
+    'hellbomb' and 'grenade' from matching inside 'grenade launcher'."""
+    best_key, best_n = None, 0
     for key in table:
-        if key in text and len(key) > best_len:
-            best_key, best_len = key, len(key)
+        ktoks = key.split()
+        if len(ktoks) > best_n and find_subseq(toks, ktoks) >= 0:
+            best_key, best_n = key, len(ktoks)
     return (best_key, table[best_key]) if best_key else (None, None)
 
 class Controller:
@@ -264,37 +276,46 @@ class Controller:
         text = normalize(text)
         if not text:
             return
+        toks = text.split()
         now = time.time()
 
         # (a) already armed from an earlier utterance? try to complete it.
         if self.armed_group and now - self.armed_at <= WAKE_TIMEOUT:
             gname, table = self.armed_group
-            key, steps = longest_match(table, text)
+            key, steps = longest_match(table, toks)
             if steps:
                 self._fire("%s: %s" % (gname, key), steps)
                 return
             # not a valid command for that group -- fall through (maybe a new wake/instant)
 
-        # (b) instant commands, no wake word required
-        key, steps = longest_match(INSTANT, text)
+        # (b) wake word (+ optional command) inside this utterance.
+        #     Checked BEFORE instant commands so that an instant word inside a
+        #     wake phrase ("stratagem grenade launcher") can't hijack it.
+        hits = []   # (position, wake token count, wake, group name, table)
+        for wake, (gname, table) in WAKE_GROUPS.items():
+            wtoks = wake.split()
+            pos = find_subseq(toks, wtoks)
+            if pos >= 0:
+                hits.append((pos, len(wtoks), wake, gname, table))
+        hits.sort(key=lambda h: (h[0], -h[1]))   # leftmost first, longer wake wins ties
+        for pos, n, wake, gname, table in hits:
+            key, steps = longest_match(table, toks[pos + n:])
+            if steps:
+                self._fire("%s: %s" % (gname, key), steps)
+                return
+        if hits:
+            # heard a wake word but no (valid) command yet -> arm and wait
+            pos, n, wake, gname, table = hits[0]
+            self.armed_group = (gname, table)
+            self.armed_at = now
+            print("  .. armed [%s] -- say the command" % gname)
+            return
+
+        # (c) instant commands -- only when no wake word was in the utterance
+        key, steps = longest_match(INSTANT, toks)
         if steps:
             self._fire("instant: %s" % key, steps)
             return
-
-        # (c) wake word (+ optional command) inside this utterance
-        for wake, (gname, table) in WAKE_GROUPS.items():
-            if wake in text:
-                after = text.split(wake, 1)[1].strip()
-                if after:
-                    key, steps = longest_match(table, after)
-                    if steps:
-                        self._fire("%s: %s" % (gname, key), steps)
-                        return
-                # heard the wake word but no (valid) command yet -> arm and wait
-                self.armed_group = (gname, table)
-                self.armed_at = now
-                print("  .. armed [%s] -- say the command" % gname)
-                return
 
 # ============================================================================
 #  6. AUDIO + VOSK
